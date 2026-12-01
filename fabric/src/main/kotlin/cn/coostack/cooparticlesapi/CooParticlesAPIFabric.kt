@@ -1,5 +1,6 @@
 package cn.coostack.cooparticlesapi
 
+import cn.coostack.cooparticlesapi.blocks.temp.TemporaryBlockManager
 import cn.coostack.cooparticlesapi.commands.APICommand
 import cn.coostack.cooparticlesapi.entities.CooModEntityTypes
 import cn.coostack.cooparticlesapi.entities.structure.StructureModelEntity
@@ -47,6 +48,7 @@ import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
@@ -115,6 +117,9 @@ object CooParticlesAPIFabric : ModInitializer {
 
     private fun initEvents() {
         StructureInteractionEvents.register()
+        ServerChunkEvents.CHUNK_UNLOAD.register { level, chunk ->
+            TemporaryBlockManager.chunkUnloaded(level, chunk.pos)
+        }
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
             APICommand.register(dispatcher)
         }

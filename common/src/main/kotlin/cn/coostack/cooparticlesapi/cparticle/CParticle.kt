@@ -6,6 +6,7 @@ import cn.coostack.cooparticlesapi.cparticle.compat.CParticleControlable
 import cn.coostack.cooparticlesapi.cparticle.compat.CParticleDisplayer
 import cn.coostack.cooparticlesapi.particles.ControlableParticle
 import cn.coostack.cooparticlesapi.particles.ParticleCameraOption
+import cn.coostack.cooparticlesapi.particles.ParticleScalePivot
 import net.minecraft.core.particles.ParticleOptions
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.resources.ResourceLocation
@@ -85,6 +86,25 @@ open class CParticle {
 
     /** 相机朝向模式 (BILLBOARD / AXIS_BILLBOARD / ROTATION) */
     var cameraOption: ParticleCameraOption = ParticleCameraOption.BILLBOARD
+
+    /** 缩放和旋转共用的本地锚点；默认固定粒子几何中心。 */
+    var scalePivot: ParticleScalePivot = ParticleScalePivot.CENTER
+        set(value) {
+            if (field == value) return
+            field = value
+            appearanceRevisionCounter++
+        }
+
+    /**
+     * 在轴广告牌或自由旋转模式下让贴图顶部沿实际位移。
+     * 静止时使用原来的姿态，显式路径姿态优先。
+     */
+    var followMotion: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            appearanceRevisionCounter++
+        }
 
     /** AXIS_BILLBOARD 的固定轴 */
     var axis: Vec3 = Vec3(0.0, 1.0, 0.0)
@@ -217,10 +237,9 @@ open class CParticle {
         get() = appearanceRevisionCounter
 
     /**
-     * 注册或复用当前生命周期外观描述符。
+     * 注册或复用当前生命周期曲线与渲染设置的外观描述符。
      *
-     * Example: 不同粒子持有等值曲线时返回同一个 ID。
-     * Forbidden: age 推进不调用本方法，也不会改变 descriptor。
+     * 曲线与渲染设置都相同的粒子共享同一个 ID；年龄推进不改变描述符。
      */
     internal fun appearanceDescriptorId(): Int {
         if (cachedAppearanceRevision == appearanceRevisionCounter) return cachedAppearanceDescriptorId
@@ -230,6 +249,8 @@ open class CParticle {
             scaleXCurve,
             scaleYCurve,
             colorCurve,
+            scalePivot,
+            followMotion,
         )
         cachedAppearanceRevision = appearanceRevisionCounter
         return cachedAppearanceDescriptorId
@@ -341,6 +362,7 @@ open class CParticle {
         return CParticle().also { copyTo(it) }
     }
 
+    /** 将此生成描述符的设置复制到目标，包括缩放旋转锚点和运动朝向。 */
     protected fun copyTo(target: CParticle) {
         target.updateMode = updateMode
         target.pos = pos
@@ -354,6 +376,8 @@ open class CParticle {
         target.maxAge = maxAge
         target.light = light
         target.cameraOption = cameraOption
+        target.scalePivot = scalePivot
+        target.followMotion = followMotion
         target.axis = axis
         target.yaw = yaw
         target.pitch = pitch
@@ -396,6 +420,8 @@ open class CParticle {
         alpha = data.alpha
         light = data.light
         cameraOption = data.cameraOption
+        scalePivot = data.scalePivot
+        followMotion = data.followMotion
         axis = data.axis
         yaw = data.yaw
         pitch = data.pitch
@@ -450,6 +476,8 @@ open class CParticle {
         maxAge = data.maxAge
         light = data.light
         cameraOption = data.cameraOption
+        scalePivot = data.scalePivot
+        followMotion = data.followMotion
         axis = data.axis
         yaw = data.yaw
         pitch = data.pitch

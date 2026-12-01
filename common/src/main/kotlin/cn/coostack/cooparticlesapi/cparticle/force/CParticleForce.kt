@@ -503,6 +503,13 @@ sealed class CParticleForce {
      * 环绕偏移只由当前进度、半径与相位求值，绝不累加到上一 tick 的位置上，所以动态改点会立即
      * 体现为新的锁定位置。
      *
+     * ## 朝向优先级
+     * [faceMotion] 根据当前路径位置附近的采样方向，用 [forwardAxis] 确定粒子的前方。
+     * 启用且算出有效路径姿态时，粒子切到 `ROTATION`，该姿态优先于 `CParticle.followMotion`，
+     * 但不会把 `followMotion` 改为 `false`。没有生效的路径姿态时，`followMotion` 仍可在
+     * `AXIS_BILLBOARD` 或 `ROTATION` 下根据前后 tick 的实际位移对齐贴图顶部。
+     * 要保留 `AXIS_BILLBOARD`，保持 `faceMotion = false`。
+     *
      * 用 [CParticleForce.fromCommand] 无法转换本类型：它需要路径槽位与图层基址，必须在打包阶段
      * 通过 [CParticlePathCommandPacker] 解析。
      *
@@ -516,7 +523,7 @@ sealed class CParticleForce {
      * @property angularVelocityRadiansPerTick 环绕角速度（弧度 / tick）
      * @property forwardAxis 模型前方轴约定
      * @property customForwardAxis [CParticlePathForwardAxis.CUSTOM] 时使用的显式前方轴
-     * @property faceMotion 显式开启按前方轴对齐运动方向；默认关闭，仅约束位置
+     * @property faceMotion 是否用路径采样方向及前方轴设置姿态；默认关闭，路径只约束位置
      * @property offsetMode 出生偏移模式；默认 NONE 保留严格路径，BIRTH_FRAME 可生成分散环绕轨迹
      * @property binding 路径本地空间到目标空间的变换；`null` 表示恒等
      */

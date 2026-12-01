@@ -1,6 +1,8 @@
 package cn.coostack.cooparticlesapi.cparticle
 
 import cn.coostack.cooparticlesapi.network.particle.emitters.command.curve.BezierFloatKeyframe
+import cn.coostack.cooparticlesapi.particles.ParticleRenderOptions
+import cn.coostack.cooparticlesapi.particles.ParticleScalePivot
 import com.mojang.blaze3d.systems.RenderSystem
 import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL11.glBindTexture
@@ -22,6 +24,7 @@ import org.lwjgl.opengl.GL31.GL_MAX_TEXTURE_BUFFER_SIZE
 import org.lwjgl.opengl.GL31.GL_TEXTURE_BINDING_BUFFER
 import org.lwjgl.opengl.GL31.GL_TEXTURE_BUFFER
 import org.lwjgl.opengl.GL31.glTexBuffer
+import java.nio.FloatBuffer
 
 /**
  * 共享逐粒子生命周期外观，并通过 RGBA32F texture buffer 提供给 vertex shader。
@@ -59,7 +62,7 @@ object CParticleAppearanceDescriptors {
     }
 
     /**
-     * 注册或复用一组生命周期外观曲线。
+     * 注册或复用一组生命周期外观曲线和渲染选项。
      *
      * 示例：等值的曲线组合会返回同一个 descriptor ID。
      * 禁止：不要把会被外部修改的可变采样数组直接存入定义。
@@ -69,6 +72,8 @@ object CParticleAppearanceDescriptors {
      * @param scaleXCurve X 方向缩放倍率曲线
      * @param scaleYCurve Y 方向缩放倍率曲线
      * @param colorCurve RGB 颜色倍率曲线
+     * @param scalePivot 缩放与旋转的几何锚点
+     * @param followMotion 是否启用运动朝向
      * @return 可写入粒子实例数据的稳定 descriptor ID
      */
     @Synchronized
@@ -78,6 +83,8 @@ object CParticleAppearanceDescriptors {
         scaleXCurve: CParticleCurve?,
         scaleYCurve: CParticleCurve?,
         colorCurve: CParticleColorCurve?,
+        scalePivot: ParticleScalePivot = ParticleScalePivot.CENTER,
+        followMotion: Boolean = false,
     ): Int {
         val definition = CParticleAppearanceDefinition(
             scalarDefinition(alphaCurve),
@@ -85,6 +92,8 @@ object CParticleAppearanceDescriptors {
             scalarDefinition(scaleXCurve),
             scalarDefinition(scaleYCurve),
             colorDefinition(colorCurve),
+            scalePivot,
+            followMotion,
         )
         descriptorIds[definition]?.let { return it }
         check(definitions.size < MAX_DESCRIPTOR_COUNT) {
@@ -115,10 +124,10 @@ object CParticleAppearanceDescriptors {
     /**
      * 把槽位中的共享定义恢复到临时 [CParticle] 快照。
      *
-     * 示例：CPU fallback 可以用它恢复 STATIC 粒子的全部生命周期曲线。
+     * 示例：CPU 回退可以用它恢复 STATIC 粒子的生命周期曲线和渲染选项。
      * 禁止：不要传入尚未注册的 descriptor ID。
      *
-     * @param particle 接收曲线的粒子快照
+     * @param particle 接收曲线和渲染选项的粒子快照
      * @param descriptorId 已注册的外观描述符 ID
      */
     internal fun applyTo(particle: CParticle, descriptorId: Int) {
@@ -128,6 +137,8 @@ object CParticleAppearanceDescriptors {
         particle.scaleXCurve = definition.scaleX?.let(::scalarCurve)
         particle.scaleYCurve = definition.scaleY?.let(::scalarCurve)
         particle.colorCurve = definition.color?.let(::colorCurve)
+        particle.scalePivot = definition.scalePivot
+        particle.followMotion = definition.followMotion
     }
 
     /** 在渲染线程把查找表绑定到指定纹理单元，并恢复 active texture。 */
@@ -195,15 +206,18 @@ object CParticleAppearanceDescriptors {
      * @param definition 要写入的标准化定义
      */
     private fun packDefinition(
-        target: java.nio.FloatBuffer,
+        target: FloatBuffer,
         definition: CParticleAppearanceDefinition,
     ) {
         target.put(encodedKeyCount(definition.alpha).toFloat())
             .put(encodedKeyCount(definition.scale).toFloat())
             .put(encodedKeyCount(definition.scaleX).toFloat())
             .put(
+                // 保留缩放与颜色曲线的低两组五位编码，渲染选项占用原先未用的高位。
                 (encodedKeyCount(definition.scaleY) +
-                        encodedKeyCount(definition.color) * PACKED_CURVE_RADIX).toFloat()
+                        encodedKeyCount(definition.color) * PACKED_CURVE_RADIX +
+                        ParticleRenderOptions.pack(definition.scalePivot, definition.followMotion) *
+                        PACKED_CURVE_RADIX * PACKED_CURVE_RADIX).toFloat()
             )
         for (i in 0 until CParticleCurve.MAX_KEYS) {
             target.put(definition.alpha?.times?.getOrNull(i) ?: 0f)

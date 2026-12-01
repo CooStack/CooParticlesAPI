@@ -35,6 +35,13 @@ import org.joml.Matrix4f
  * 路径约束是**位置权威**：为消除重复位移，命令会同时把 `data.velocity` 归零。因此建议把本命令
  * 放在命令队列的最后一个；同一粒子存在多条路径约束时，后执行的一条覆盖前一条，与 GPU 侧一致。
  *
+ * ## 朝向优先级
+ * [faceMotion] 根据当前路径位置附近的采样方向，用 [forwardAxis]（或 [customForwardAxis]）确定
+ * 粒子的前方。启用且算出有效路径姿态时，粒子切到 `ROTATION`，该姿态优先于
+ * [ControlableParticleData.followMotion]，但不会把后者改为 `false`。
+ * 没有生效的路径姿态时，`followMotion` 仍可在 `AXIS_BILLBOARD` 或 `ROTATION` 下根据前后
+ * tick 的实际位移对齐贴图顶部。要保留 `AXIS_BILLBOARD`，保持 `faceMotion = false`。
+ *
  * ## 终点与寿命
  * 传统粒子继续使用用户设置的 `lifetime`/`maxAge`，本命令不会覆盖、延长或重置它。
  * [CParticlePathEndMode.DISAPPEAR] 到达终点时会请求结束粒子，这是显式的提前结束模式。
@@ -49,7 +56,7 @@ import org.joml.Matrix4f
  * @property angularVelocityRadiansPerTick 环绕角速度（弧度 / tick）
  * @property forwardAxis 模型前方轴约定
  * @property customForwardAxis [CParticlePathForwardAxis.CUSTOM] 时使用的显式前方轴
- * @property faceMotion 显式开启按前方轴对齐运动方向；默认关闭，仅约束位置
+ * @property faceMotion 是否用路径采样方向及前方轴设置姿态；默认关闭，路径只约束位置
  * @property binding 路径本地空间到世界空间的变换；`null` 表示恒等
  * @property offsetMode 出生偏移方式，默认 NONE；出生参考由发射器记录在各自的控制器中
  */

@@ -6,6 +6,8 @@ import cn.coostack.cooparticlesapi.api.controler.Controlable
 import cn.coostack.cooparticlesapi.particles.ControlableParticleEffect
 import cn.coostack.cooparticlesapi.particles.ParticleDisplayer
 import cn.coostack.cooparticlesapi.particles.ParticleCameraOption
+import cn.coostack.cooparticlesapi.particles.ParticleRenderOptions
+import cn.coostack.cooparticlesapi.particles.ParticleScalePivot
 import cn.coostack.cooparticlesapi.particles.control.ControlParticleManager
 import cn.coostack.cooparticlesapi.particles.impl.ControlableEndRodEffect
 import cn.coostack.cooparticlesapi.supports.TextureSheetsEnum
@@ -36,8 +38,8 @@ open class ControlableParticleData : SerializableData {
         /**
          * 编码所有基础粒子字段，供父类和扩展 data 共用。
          *
-         * Example: `ControlableCParticleData` 先调用此方法，再写入自己的纹理来源。
-         * Forbidden: 子类不能改变这些字段的顺序，否则旧的基础 data 无法解码。
+         * 示例：`ControlableCParticleData` 先调用此方法，再写入自己的纹理来源。
+         * 子类不得改变字段顺序。使用非默认锚点或运动朝向时，接收端必须支持扩展的渲染选项。
          *
          * @param buf 目标网络缓冲区
          * @param data 要编码的基础粒子数据
@@ -61,7 +63,9 @@ open class ControlableParticleData : SerializableData {
             buf.writeDouble(data.speedLimit)
             buf.writeInt(data.sign)
             buf.writeInt(data.light)
-            ParticleCameraOption.STREAM_CODEC.encode(buf, data.cameraOption)
+            // 保留默认模板的原有 VarInt 编码，在相机模式的高位扩展渲染选项。
+            val renderOptions = ParticleRenderOptions.pack(data.scalePivot, data.followMotion)
+            buf.writeVarInt(data.cameraOption.ordinal or (renderOptions shl 2))
             buf.writeVec3(data.axis)
             buf.writeFloat(data.yaw)
             buf.writeFloat(data.pitch)
@@ -72,8 +76,7 @@ open class ControlableParticleData : SerializableData {
         /**
          * 从缓冲区读取基础字段并写入指定实例。
          *
-         * Example: 子类传入自己的新实例，解码后仍保留实际运行时类型。
-         * Forbidden: 不要在这里固定构造 `ControlableParticleData`，否则子类字段会丢失。
+         * 旧模板只包含相机模式时，使用默认居中锚点且不跟随运动。传入子类实例可保留其运行时类型。
          *
          * @param buf 来源网络缓冲区
          * @param target 接收基础字段的实例
@@ -100,7 +103,9 @@ open class ControlableParticleData : SerializableData {
             val speedLimit = buf.readDouble()
             val sign = buf.readInt()
             val light = buf.readInt()
-            val cameraOption = ParticleCameraOption.STREAM_CODEC.decode(buf)
+            val cameraAndRenderOptions = buf.readVarInt()
+            val cameraOption = ParticleCameraOption.entries[cameraAndRenderOptions and 3]
+            val renderOptions = cameraAndRenderOptions ushr 2
             val axis = buf.readVec3()
             val yaw = buf.readFloat()
             val pitch = buf.readFloat()
@@ -125,6 +130,8 @@ open class ControlableParticleData : SerializableData {
                 this.speedLimit = speedLimit
                 this.light = light
                 this.cameraOption = cameraOption
+                this.scalePivot = ParticleRenderOptions.pivot(renderOptions)
+                this.followMotion = ParticleRenderOptions.followsMotion(renderOptions)
                 this.axis = axis
                 this.yaw = yaw
                 this.pitch = pitch
@@ -156,6 +163,12 @@ open class ControlableParticleData : SerializableData {
      * 生成的粒子相机朝向模式，默认始终面向摄像头。
      */
     var cameraOption: ParticleCameraOption = ParticleCameraOption.BILLBOARD
+
+    /** 粒子的缩放与旋转锚点，默认固定中心。示例：`scalePivot = ParticleScalePivot.BOTTOM`。 */
+    var scalePivot: ParticleScalePivot = ParticleScalePivot.CENTER
+
+    /** 启用后让贴图顶部沿实际位移，仅适用于 `AXIS_BILLBOARD` 和 `ROTATION`。 */
+    var followMotion: Boolean = false
 
     /** 旧布尔 API 的兼容桥接：true = BILLBOARD，false = ROTATION。 */
     var faceToCamera: Boolean
@@ -397,6 +410,7 @@ open class ControlableParticleData : SerializableData {
         return PACKET_CODEC
     }
 
+    /** 为普通粒子初始化控制器，并应用模板的尺寸、缩放旋转锚点和朝向设置。 */
     override fun createControler(
         world: ClientLevel,
         pos: Vec3,
@@ -417,6 +431,8 @@ open class ControlableParticleData : SerializableData {
             this.textureSheet = data.getTextureSheet()
             this.particleAlpha = data.alpha
             this.cameraOption = data.cameraOption
+            this.scalePivot = data.scalePivot
+            this.followMotion = data.followMotion
             this.axis = data.axis
             this.previewAxis = data.axis
             this.previewWeightSize = data.weightSize
@@ -470,6 +486,8 @@ open class ControlableParticleData : SerializableData {
         target.pitch = pitch
         target.roll = roll
         target.cameraOption = cameraOption
+        target.scalePivot = scalePivot
+        target.followMotion = followMotion
         target.axis = axis
     }
 }

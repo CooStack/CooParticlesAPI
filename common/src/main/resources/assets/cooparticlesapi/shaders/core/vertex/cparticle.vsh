@@ -89,6 +89,7 @@ const float TAU = 6.28318530718;
 const int APPEARANCE_TEXELS = 73;
 const int CURVE_TYPE_RADIX = 16;
 const int PACKED_CURVE_RADIX = 32;
+const int RENDER_FOLLOW_MOTION = 1 << 4;
 const int CURVE_TYPE_BEZIER = 1;
 const int BEZIER_SOLVE_ITERATIONS = 10;
 
@@ -246,15 +247,13 @@ float sampleParticleScaleXCurve(float t) {
     return sampleParticleScalarCurve(t, encoded, 9, 41, 0, 1);
 }
 
-float sampleParticleScaleYCurve(float t) {
-    int packedMetadata = int(texelFetch(uAppearanceLookup, appearanceBase()).w + 0.5);
+float sampleParticleScaleYCurve(float t, int packedMetadata) {
     return sampleParticleScalarCurve(t, packedMetadata % PACKED_CURVE_RADIX, 9, 49, 2, 3);
 }
 
-vec3 sampleParticleColorCurve(float t) {
+vec3 sampleParticleColorCurve(float t, int packedMetadata) {
     int base = appearanceBase();
-    int packedMetadata = int(texelFetch(uAppearanceLookup, base).w + 0.5);
-    int encoded = packedMetadata / PACKED_CURVE_RADIX;
+    int encoded = (packedMetadata / PACKED_CURVE_RADIX) % PACKED_CURVE_RADIX;
     int keyCount = curveKeyCount(encoded);
     if (keyCount <= 0) return vec3(1.0);
     int colorBase = base + 17;
@@ -464,6 +463,16 @@ void main() {
     int mode = (flags >> 1) & 3;
     float rotationElapsed = epochElapsed + uPartial;
     float roll = iAxisRoll.w + iAngularEpoch.z * rotationElapsed;
+    // 外观元数据低两组为缩放和颜色曲线，高组为锚点与运动朝向。
+    int packedMetadata = int(texelFetch(uAppearanceLookup, appearanceBase()).w + 0.5);
+    int renderOptions = packedMetadata / (PACKED_CURVE_RADIX * PACKED_CURVE_RADIX);
+    bool alignMotion = false;
+    vec3 motion;
+    if (mode != 0 && (renderOptions & RENDER_FOLLOW_MOTION) != 0 && (flags & FLAG_PATH_ROTATION) == 0) {
+        motion = currentRel - previousRel;
+        float motionSquared = dot(motion, motion);
+        alignMotion = motionSquared > 1.0e-12 && !isinf(motionSquared);
+    }
     vec3 basisX;
     vec3 basisY;
     if (mode == 0) {
@@ -473,7 +482,7 @@ void main() {
         basisY = -uCamLeft * sr + uCamUp * cr;
     } else if (mode == 1) {
         // AXIS_BILLBOARD: 绕固定轴的圆柱广告牌 (对齐 MinecraftRendererUtil.axialBillboardBasis)
-        vec3 axis = iAxisRoll.xyz;
+        vec3 axis = alignMotion ? motion : iAxisRoll.xyz;
         float axisLen = length(axis);
         axis = axisLen > 1e-6 ? axis / axisLen : vec3(0.0, 1.0, 0.0);
         vec3 toCamera = -rel;
@@ -494,6 +503,14 @@ void main() {
         );
         basisX = rotateQuaternion(rotation, vec3(1.0, 0.0, 0.0));
         basisY = rotateQuaternion(rotation, vec3(0.0, 1.0, 0.0));
+    } else if (alignMotion) {
+        // 等价于 CPU 的 Y-X-Y 次序：运动为本地 Y 轴，滚转仅转动其垂直平面。
+        basisY = normalize(motion);
+        float horizontal = length(motion.xz);
+        vec3 right = horizontal > 0.0
+            ? vec3(motion.z, 0.0, -motion.x) / horizontal
+            : vec3(1.0, 0.0, 0.0);
+        basisX = rotateAroundAxis(right, basisY, roll);
     } else {
         // ROTATION: 自由欧拉角 (对齐 Quaternionf.rotateXYZ(pitch, yaw, roll))
         float pitch = iSizeRot.w;
@@ -536,7 +553,7 @@ void main() {
     float uniformScale = sampleParticleScaleCurve(lifeT) * sampleScaleCurve(curveT);
     vec2 scale = uniformScale * vec2(
         sampleParticleScaleXCurve(lifeT),
-        sampleParticleScaleYCurve(lifeT)
+        sampleParticleScaleYCurve(lifeT, packedMetadata)
     );
     if (applyTransition) {
         scale *= sampleScalarCurve(
@@ -548,7 +565,11 @@ void main() {
         );
     }
     vec2 size = iSizeRot.xy * scale;
-    vec2 local = corner * size;
+    int pivotId = renderOptions & (RENDER_FOLLOW_MOTION - 1);
+    // 编码 0 为中心，其余点按从左上到右下排列并跳过中心。
+    int pivotGrid = pivotId == 0 ? 4 : (pivotId <= 4 ? pivotId - 1 : pivotId);
+    vec2 pivot = vec2(float(pivotGrid % 3 - 1), float(1 - pivotGrid / 3));
+    vec2 local = (corner - pivot) * size;
 
     vec3 offset = basisX * local.x + basisY * local.y;
     if (uTransformParticleGeometry != 0) {
@@ -594,7 +615,7 @@ void main() {
         );
         particleColor = 0.5 + 0.5 * cos(TAU * (colorT + vec3(0.0, 0.3333333, 0.6666667)));
     }
-    particleColor *= sampleParticleColorCurve(lifeT) * sampleColorCurve(curveT);
+    particleColor *= sampleParticleColorCurve(lifeT, packedMetadata) * sampleColorCurve(curveT);
     if (applyTransition && uTransitionParams.w > 0.5) {
         particleColor = mix(uTransitionColorFrom, uTransitionColorTo, uTransitionParams.z);
     }

@@ -26,6 +26,9 @@ import org.joml.Quaternionf
 import org.joml.Vector2f
 import org.joml.Vector3f
 import java.util.*
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.sqrt
 
 
 abstract class ControlableParticle(
@@ -88,6 +91,12 @@ abstract class ControlableParticle(
         set(value) {
             currentAxis = value
         }
+
+    /** 固定在粒子位置的缩放与旋转锚点，按贴图的本地横纵轴解释。 */
+    var scalePivot: ParticleScalePivot = ParticleScalePivot.CENTER
+
+    /** 让贴图顶部沿当前 tick 的实际位移，完整广告牌与显式路径姿态不受影响。 */
+    var followMotion: Boolean = false
 
     /** 是否调用 net.minecraft.client.particle.Particle中的tick方法 */
     var minecraftTick: Boolean = false
@@ -542,13 +551,21 @@ abstract class ControlableParticle(
         ControlParticleManager.removeControl(controlUUID)
     }
 
+    /** 绘制以 [scalePivot] 为原点的几何；运动朝向只影响本次提交的顶点。 */
     override fun render(vertexConsumer: VertexConsumer, camera: Camera, tickDelta: Float) {
         val q = Quaternionf()
         // 获取摄像机位置
         val cameraPos = camera.position
-        val worldPos = interpolator.consume(
-            Vec3(xo, yo, zo), Vec3(x, y, z), tickDelta
-        )
+        val previous = Vec3(xo, yo, zo)
+        val current = Vec3(x, y, z)
+        val worldPos = interpolator.consume(previous, current, tickDelta)
+        val motion = if (followMotion && cameraOption != ParticleCameraOption.BILLBOARD && !interpolatePathRotation) {
+            val delta = current - previous
+            val lengthSquared = delta.lengthSqr()
+            delta.takeIf { lengthSquared.isFinite() && lengthSquared > 1.0E-12 }
+        } else {
+            null
+        }
         // 摄像空间（摄像头位置为原点）
         val lerpPos = (worldPos - cameraPos).toVector3f()
         when (cameraOption) {
@@ -561,7 +578,10 @@ abstract class ControlableParticle(
 
             ParticleCameraOption.AXIS_BILLBOARD -> {
                 val light = this.getLightColor(tickDelta)
-                renderAxisBillboardQuad(vertexConsumer, camera, worldPos, lerpPos, tickDelta, light)
+                // 已通过位移阈值的短位移也应使用其方向，不触发固定轴的长度回退。
+                val axis = motion?.let { it.scale(1.0 / sqrt(it.lengthSqr())) }
+                    ?: GraphMathHelper.lerp(tickDelta, previewAxis, currentAxis)
+                renderAxisBillboardQuad(vertexConsumer, camera, worldPos, lerpPos, tickDelta, light, axis)
                 return
             }
 
@@ -571,6 +591,8 @@ abstract class ControlableParticle(
                         Quaternionf().rotationXYZ(currentPitch, currentYaw, currentRoll),
                         tickDelta.coerceIn(0F, 1F),
                     )
+                } else if (motion != null) {
+                    applyParticleMotionRotation(q, motion, Mth.lerp(tickDelta, previewRoll, currentRoll))
                 } else {
                     q.rotateXYZ(
                         Mth.lerp(tickDelta, this.previewPitch, this.currentPitch),
@@ -598,15 +620,16 @@ abstract class ControlableParticle(
         )
     }
 
+    /** 用本次渲染选出的固定轴和插值后的滚转构造广告牌。 */
     private fun renderAxisBillboardQuad(
         vertexConsumer: VertexConsumer,
         camera: Camera,
         worldPos: Vec3,
         lerpPos: Vector3f,
         tickDelta: Float,
-        light: Int
+        light: Int,
+        axis: Vec3,
     ) {
-        val axis = GraphMathHelper.lerp(tickDelta, previewAxis, currentAxis)
         val basis = MinecraftRendererUtil.axialBillboardBasis(axis, camera, worldPos)
         var right = basis.right
         val roll = Mth.lerp(tickDelta, this.previewRoll, this.currentRoll)
@@ -805,6 +828,7 @@ abstract class ControlableParticle(
         addVertex(consumer, center, right, up, forward, x0, y0, z0, u1, v1, weightSize, heightSize, depthSize, light)
     }
 
+    /** 以几何锚点为原点，应用尺寸和朝向后提交顶点，保留预先选定的 UV。 */
     private fun addVertex(
         consumer: VertexConsumer,
         center: Vector3f,
@@ -821,10 +845,13 @@ abstract class ControlableParticle(
         depthSize: Float,
         light: Int
     ) {
+        // 在应用尺寸和旋转基向量前减去锚点，所选贴图位置始终留在粒子坐标。
+        val localX = scalePivot.localX(vx)
+        val localY = scalePivot.localY(vy)
         val pos = Vector3f(
-            center.x + (right.x * vx * weightSize + up.x * vy * heightSize + forward.x * vz * depthSize).toFloat(),
-            center.y + (right.y * vx * weightSize + up.y * vy * heightSize + forward.y * vz * depthSize).toFloat(),
-            center.z + (right.z * vx * weightSize + up.z * vy * heightSize + forward.z * vz * depthSize).toFloat()
+            center.x + (right.x * localX * weightSize + up.x * localY * heightSize + forward.x * vz * depthSize).toFloat(),
+            center.y + (right.y * localX * weightSize + up.y * localY * heightSize + forward.y * vz * depthSize).toFloat(),
+            center.z + (right.z * localX * weightSize + up.z * localY * heightSize + forward.z * vz * depthSize).toFloat()
         )
         consumer
             .addVertex(pos.x, pos.y, pos.z)
@@ -847,4 +874,19 @@ abstract class ControlableParticle(
         }
     }
 
+}
+
+/**
+ * 将贴图本地 `+Y` 对齐到非零有限位移，并绕这根轴保留滚转。
+ *
+ * @param rotation 接收姿态的四元数
+ * @param motion 非零的世界空间位移
+ * @param roll 围绕运动轴的角度，单位为弧度
+ */
+internal fun applyParticleMotionRotation(rotation: Quaternionf, motion: Vec3, roll: Float) {
+    // 用 Y-X 次序把本地 Y 轴对准位移；竖直运动没有确定的偏航，使用零偏航。
+    val horizontal = hypot(motion.x, motion.z)
+    val yaw = if (horizontal > 0.0) atan2(motion.x, motion.z) else 0.0
+    val inclination = atan2(horizontal, motion.y)
+    rotation.rotationY(yaw.toFloat()).rotateX(inclination.toFloat()).rotateY(roll)
 }
