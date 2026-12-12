@@ -28,11 +28,20 @@ object CooShaderEffects {
      * @return 当前操作计算、更新或查询得到的结果
      */
     fun register(id: ResourceLocation, block: CooShaderEffectBuilder.() -> Unit): CooShaderEffect {
-        require(id !in effects) { "Shader effect already registered: $id" }
+        // 在锁外执行模组的构建逻辑，避免与其他类的初始化锁互相等待。
+        requireAvailable(id)
         val effect = CooShaderEffectBuilder(id).apply(block).build()
-        PostEffectRuntimeRegistry.registerType(effect.postType)
-        effects[id] = effect
+        synchronized(this) {
+            requireAvailable(id)
+            PostEffectRuntimeRegistry.registerType(effect.postType)
+            effects[id] = effect
+        }
         return effect
+    }
+
+    @Synchronized
+    private fun requireAvailable(id: ResourceLocation) {
+        require(id !in effects) { "Shader effect already registered: $id" }
     }
 
     /**
@@ -44,6 +53,7 @@ object CooShaderEffects {
      *
      * @return 匹配当前条件的对象或状态；可空返回值表示没有可用结果
      */
+    @Synchronized
     fun get(id: ResourceLocation): CooShaderEffect? = effects[id]
 
     /**
@@ -53,6 +63,7 @@ object CooShaderEffects {
      *
      * @return 当前操作计算、更新或查询得到的结果
      */
+    @Synchronized
     fun all(): Collection<CooShaderEffect> = effects.values.toList()
 }
 

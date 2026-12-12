@@ -40,6 +40,7 @@ object CooKeyBindingManager {
         var lastClickTick: Long = -1
     )
 
+    // 加载期可能有多个模组并行注册，按键构造、去重和平台登记必须串行。
     private val keyStates = LinkedHashMap<ResourceLocation, KeyState>()
     private val registeredIds = HashSet<ResourceLocation>()
     private var registrar: ((KeyMapping) -> Unit)? = null
@@ -49,9 +50,11 @@ object CooKeyBindingManager {
     private val keyCountDowns = mutableMapOf<ResourceLocation, Int>()
     var doubleClickWindowTicks = 6
 
+    @Synchronized
     fun setRegistrar(registerer: (KeyMapping) -> Unit) {
         registrar = registerer
-        keyStates.values.forEach { registerIfPossible(it) }
+        // 平台回调可能重入注册；新增项会在 register 中直接登记。
+        snapshotStates().forEach { registerIfPossible(it) }
     }
 
     fun register(
@@ -83,6 +86,7 @@ object CooKeyBindingManager {
         return register(keyId, keyType, defaultKey, category, listenOnly, CooKeyBindingTriggerScope.BOTH)
     }
 
+    @Synchronized
     fun register(
         keyId: ResourceLocation,
         keyType: InputConstants.Type,
@@ -104,9 +108,13 @@ object CooKeyBindingManager {
         return mapping
     }
 
+    @Synchronized
     fun getMapping(keyId: ResourceLocation): KeyMapping? {
         return keyStates[keyId]?.mapping
     }
+
+    @Synchronized
+    private fun snapshotStates(): List<KeyState> = keyStates.values.toList()
 
     fun setCountdown(key: ResourceLocation, cd: Int) {
         keyCountDowns[key] = cd
@@ -119,10 +127,10 @@ object CooKeyBindingManager {
     }
 
     fun tick() {
-        if (keyStates.isEmpty()) return
+        val states = snapshotStates()
+        if (states.isEmpty()) return
         tickCounter++
         val doubleInterval = doubleClickWindowTicks.coerceAtLeast(0).toLong()
-        val states = keyStates.values.toList()
         val pendingActions = ArrayList<KeyActionData<ResourceLocation>>()
         val client = Minecraft.getInstance()
         val isGuiOpen = client.screen != null
