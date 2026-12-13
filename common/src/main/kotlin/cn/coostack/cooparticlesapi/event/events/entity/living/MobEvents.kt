@@ -5,6 +5,10 @@ import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.MobSpawnType
+import net.minecraft.world.entity.SpawnGroupData
+import net.minecraft.world.DifficultyInstance
+import net.minecraft.world.level.ServerLevelAccessor
+import cn.coostack.cooparticlesapi.event.api.EventCancelable
 import net.minecraft.world.entity.TamableAnimal
 import net.minecraft.world.entity.animal.Animal
 import net.minecraft.world.entity.player.Player
@@ -14,10 +18,33 @@ class LivingChangeTargetEvent(val mob: Mob, val previous: LivingEntity?, val tar
     LivingAttemptEvent(mob)
 
 /** mob 进入原版消失检查，取消仅跳过本次检查，不设置永久保留标志。 */
-class MobDespawnEvent(val mob: Mob) : LivingAttemptEvent(mob)
+class MobDespawnEvent(val mob: Mob) : LivingAttemptEvent(mob) {
+    /** 空值沿用原版，真强制消失，假阻止消失。旧监听器的取消操作等同于拒绝。 */
+    var result: Boolean? = null
+        get() = if (isCancelled) false else field
+        set(value) {
+            field = value?.takeIf { it }
+            isCancelled = value == false
+        }
+}
 
-/** mob 进入基础生成初始化，reason 为生成原因，此时尚不能保证入世成功。 */
-class MobFinalizeSpawnEvent(val mob: Mob, val reason: MobSpawnType) : LivingActionEvent(mob)
+/** 自然生成计数后、检查群体上限前触发。修改 [size] 不影响 [mob] 自身的其他群体限制。 */
+class SpawnClusterSizeEvent(val mob: Mob, var size: Int) : LivingActionEvent(mob)
+
+/** 服务端 [parent] 分裂时同步修改待入世的 [children]，取消仅阻止子实体生成，不保留父实体。 */
+class MobSplitEvent(val parent: Mob, val children: MutableList<Mob>) : LivingAttemptEvent(parent)
+
+/** [mob] 因 [reason] 即将初始化。[level] 和 [difficulty] 仅旧构造器可能不提供；[spawnData] 是本组共享数据。 */
+class MobFinalizeSpawnEvent @JvmOverloads constructor(
+    val mob: Mob, val reason: MobSpawnType, val level: ServerLevelAccessor? = null,
+    var difficulty: DifficultyInstance? = null, var spawnData: SpawnGroupData? = null
+) : LivingActionEvent(mob), EventCancelable {
+    /** 跳过初始化，仍可入世。 */
+    override var isCancelled = false
+
+    /** 阻止入世，独立于初始化。 */
+    var isSpawnCancelled = false
+}
 
 /** mob 尝试转换为 type，keepEquipment 表示是否保留装备。 */
 class LivingConversionPreEvent(val mob: Mob, val type: EntityType<*>, val keepEquipment: Boolean) :

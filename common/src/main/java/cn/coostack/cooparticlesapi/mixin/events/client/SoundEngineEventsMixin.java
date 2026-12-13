@@ -1,7 +1,6 @@
 package cn.coostack.cooparticlesapi.mixin.events.client;
 
 import cn.coostack.cooparticlesapi.event.CooEventBus;
-import cn.coostack.cooparticlesapi.event.events.client.ClientSoundPlayEvent;
 import cn.coostack.cooparticlesapi.event.events.client.ClientSoundReloadPostEvent;
 import cn.coostack.cooparticlesapi.event.events.client.ClientSoundReloadPreEvent;
 import cn.coostack.cooparticlesapi.event.events.client.ClientSoundStopEvent;
@@ -16,14 +15,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** 将 SoundEngine 的客户端回调同步派发到公共事件总线。 */
 @Mixin(SoundEngine.class)
 public abstract class SoundEngineEventsMixin {
-    /** 音效播放请求处理前，不保证最终可听。取消将跳过本次原版处理。 */
-    @Inject(method = "play(Lnet/minecraft/client/resources/sounds/SoundInstance;)V", at = @At("HEAD"), cancellable = true)
-    private void cooparticlesapi$ClientSoundPlayEvent(SoundInstance sound, CallbackInfo ci) {
-        if (CooEventBus.call(new ClientSoundPlayEvent(Minecraft.getInstance(), sound)).isCancelled()) {
-            ci.cancel();
-        }
-    }
-
     /** 请求停止单个音效时。 */
     @Inject(method = "stop(Lnet/minecraft/client/resources/sounds/SoundInstance;)V", at = @At("HEAD"))
     private void cooparticlesapi$ClientSoundStopEvent(SoundInstance sound, CallbackInfo ci) {

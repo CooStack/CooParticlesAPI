@@ -4,6 +4,7 @@
   "package": "cn.coostack.cooparticlesapi.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "events.entity.player.FishingLootMixin",
     "events.entity.EntityMixinNeoForge",
     "events.entity.player.ItemStackMixinNeoForge"
   ],

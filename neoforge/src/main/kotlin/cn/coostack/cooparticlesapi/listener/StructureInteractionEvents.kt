@@ -3,7 +3,12 @@ package cn.coostack.cooparticlesapi.listener
 import cn.coostack.cooparticlesapi.CooParticlesConstants
 import cn.coostack.cooparticlesapi.event.CooEventBus
 import cn.coostack.cooparticlesapi.event.events.entity.player.PlayerUseBlockEvent
+import cn.coostack.cooparticlesapi.event.events.entity.player.PlayerUseBlockEvent.Decision
+import net.neoforged.neoforge.common.util.TriState
 import cn.coostack.cooparticlesapi.event.events.entity.player.PlayerUseEntityEvent
+import cn.coostack.cooparticlesapi.event.events.entity.player.PlayerUseEntityAtEvent
+import cn.coostack.cooparticlesapi.event.events.entity.player.PlayerLeftClickEmptyEvent
+import cn.coostack.cooparticlesapi.event.events.entity.player.PlayerRightClickEmptyEvent
 import net.minecraft.world.InteractionResult
 import net.neoforged.bus.api.SubscribeEvent
 import net.neoforged.fml.common.EventBusSubscriber
@@ -16,11 +21,14 @@ object StructureInteractionEvents {
     @SubscribeEvent
     @JvmStatic
     fun block(event: PlayerInteractEvent.RightClickBlock) {
-        val result = CooEventBus.call(PlayerUseBlockEvent(event.entity, event.hand, event.hitVec)).result
-        if (result != InteractionResult.PASS) {
-            event.cancellationResult = result
+        val decision = CooEventBus.call(PlayerUseBlockEvent(event.entity, event.hand, event.hitVec))
+        if (decision.result != InteractionResult.PASS) {
+            event.cancellationResult = decision.result
             event.isCanceled = true
+            return
         }
+        if (decision.useBlock != Decision.DEFAULT) event.useBlock = if (decision.useBlock == Decision.ALLOW) TriState.TRUE else TriState.FALSE
+        if (decision.useItem != Decision.DEFAULT) event.useItem = if (decision.useItem == Decision.ALLOW) TriState.TRUE else TriState.FALSE
     }
 
     /** 普通实体交互入口。 */
@@ -38,10 +46,22 @@ object StructureInteractionEvents {
     @SubscribeEvent
     @JvmStatic
     fun entityAt(event: PlayerInteractEvent.EntityInteractSpecific) {
-        val result = CooEventBus.call(PlayerUseEntityEvent(event.entity, event.hand, event.target)).result
+        val result = CooEventBus.call(PlayerUseEntityAtEvent(event.entity, event.hand, event.target, event.localPos)).result
         if (result != InteractionResult.PASS) {
             event.cancellationResult = result
             event.isCanceled = true
         }
+    }
+
+    @SubscribeEvent
+    @JvmStatic
+    fun leftEmpty(event: PlayerInteractEvent.LeftClickEmpty) {
+        CooEventBus.call(PlayerLeftClickEmptyEvent(event.entity))
+    }
+
+    @SubscribeEvent
+    @JvmStatic
+    fun rightEmpty(event: PlayerInteractEvent.RightClickEmpty) {
+        CooEventBus.call(PlayerRightClickEmptyEvent(event.entity, event.hand))
     }
 }

@@ -27,16 +27,6 @@ abstract class MobActionsMixin {
         }
     }
 
-    @Inject(method = "checkDespawn()V", at = @At("HEAD"), cancellable = true)
-    private void beforeDespawn(CallbackInfo ci) {
-        if (CooEventBus.call(new MobDespawnEvent((Mob) (Object) this)).isCancelled()) ci.cancel();
-    }
-
-    @Inject(method = "finalizeSpawn(Lnet/minecraft/world/level/ServerLevelAccessor;Lnet/minecraft/world/DifficultyInstance;Lnet/minecraft/world/entity/MobSpawnType;Lnet/minecraft/world/entity/SpawnGroupData;)Lnet/minecraft/world/entity/SpawnGroupData;", at = @At("HEAD"))
-    private void onSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType reason,
-                         SpawnGroupData data, CallbackInfoReturnable<SpawnGroupData> cir) {
-        CooEventBus.call(new MobFinalizeSpawnEvent((Mob) (Object) this, reason));
-    }
 
     @Inject(method = "convertTo(Lnet/minecraft/world/entity/EntityType;Z)Lnet/minecraft/world/entity/Mob;", at = @At("HEAD"), cancellable = true)
     private void beforeConversion(EntityType<?> type, boolean keepEquipment, CallbackInfoReturnable<Mob> cir) {

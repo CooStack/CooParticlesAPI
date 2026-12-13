@@ -11,7 +11,7 @@ import net.minecraft.world.entity.player.Player
  * @property hand 交互手
  * @property target 目标实体
  */
-class PlayerUseEntityEvent(player: Player, val hand: InteractionHand, val target: Entity) : PlayerEvent(player) {
+open class PlayerUseEntityEvent(player: Player, val hand: InteractionHand, val target: Entity) : PlayerEvent(player) {
     /** PASS 继续原版，其他结果代表已经接管交互。 */
     var result: InteractionResult = InteractionResult.PASS
 }
