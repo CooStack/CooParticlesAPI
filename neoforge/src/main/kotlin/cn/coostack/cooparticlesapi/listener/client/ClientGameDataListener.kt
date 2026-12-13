@@ -2,6 +2,9 @@ package cn.coostack.cooparticlesapi.listener.client
 
 import cn.coostack.cooparticlesapi.CooParticlesConstants
 import cn.coostack.cooparticlesapi.event.CooEventBus
+import cn.coostack.cooparticlesapi.event.events.client.ClientAddAttributeTooltipsEvent
+import cn.coostack.cooparticlesapi.event.events.client.ClientAddSectionGeometryEvent
+import cn.coostack.cooparticlesapi.event.events.client.ClientGatherSkippedAttributeTooltipsEvent
 import cn.coostack.cooparticlesapi.event.events.client.ClientCalculatePlayerTurnEvent
 import cn.coostack.cooparticlesapi.event.events.client.ClientChatLayoutEvent
 import cn.coostack.cooparticlesapi.event.events.client.ClientDebugTextEvent
@@ -21,6 +24,9 @@ import cn.coostack.cooparticlesapi.event.events.client.ClientRecipesUpdatedEvent
 import net.neoforged.api.distmarker.Dist
 import net.neoforged.bus.api.SubscribeEvent
 import net.neoforged.fml.common.EventBusSubscriber
+import net.neoforged.neoforge.client.event.AddAttributeTooltipsEvent
+import net.neoforged.neoforge.client.event.AddSectionGeometryEvent
+import net.neoforged.neoforge.client.event.GatherSkippedAttributeTooltipsEvent
 import net.neoforged.neoforge.client.event.CalculateDetachedCameraDistanceEvent
 import net.neoforged.neoforge.client.event.CalculatePlayerTurnEvent
 import net.neoforged.neoforge.client.event.ClientPauseChangeEvent
@@ -39,6 +45,41 @@ import net.neoforged.neoforge.client.event.RecipesUpdatedEvent
 
 @EventBusSubscriber(modid = CooParticlesConstants.MOD_ID, value = [Dist.CLIENT])
 object ClientGameDataListener {
+    @JvmStatic
+    @SubscribeEvent
+    fun geometry(event: AddSectionGeometryEvent) {
+        val result = CooEventBus.call(ClientAddSectionGeometryEvent(event.sectionOrigin.immutable(), event.level))
+        result.renderers.forEach { renderer ->
+            event.addRenderer { context ->
+                renderer.render(ClientAddSectionGeometryEvent.Context(context.region, context.poseStack) { layer ->
+                    context.getOrCreateChunkBuffer(layer)
+                })
+            }
+        }
+    }
+
+    @JvmStatic
+    @SubscribeEvent
+    fun filterAttributes(event: GatherSkippedAttributeTooltipsEvent) {
+        val context = event.context
+        val result = CooEventBus.call(ClientGatherSkippedAttributeTooltipsEvent(
+            event.stack, context, context.player(), context.flag(), event.isSkippingAll
+        ))
+        event.setSkipAll(result.skipAll)
+        result.skippedIds.forEach(event::skipId)
+        result.skippedGroups.forEach(event::skipGroup)
+    }
+
+    @JvmStatic
+    @SubscribeEvent
+    fun addAttributes(event: AddAttributeTooltipsEvent) {
+        val context = event.context
+        val result = CooEventBus.call(ClientAddAttributeTooltipsEvent(
+            event.stack, context, context.player(), context.flag(), event.shouldShow()
+        ))
+        result.lines.forEach { event.addTooltipLines(it) }
+    }
+
     @JvmStatic
     @SubscribeEvent
     fun screenEffect(event: RenderBlockScreenEffectEvent) {
