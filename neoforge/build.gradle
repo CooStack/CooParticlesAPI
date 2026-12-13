@@ -136,6 +136,8 @@ publishing {
 }
 
 dependencies {
+    testImplementation 'org.jetbrains.kotlin:kotlin-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.1'
     compileOnly fileTree(dir: "../compile_only_depend", includes: ["*.jar"])
     compileOnly "maven.modrinth:sodium:mc1.21.1-0.6.13-neoforge"
     compileOnly "org.sinytra.forgified-fabric-api:fabric-renderer-api-v1:3.4.0+9c40919e19"
@@ -144,6 +146,12 @@ dependencies {
     jarJar(implementation 'io.github.classgraph:classgraph:4.8.184')
     additionalRuntimeClasspath fileTree(dir: "../depend", includes: ["*.jar"])
     additionalRuntimeClasspath 'io.github.classgraph:classgraph:4.8.184'
+}
+sourceSets.test.kotlin.srcDir '../common/src/test/platform'
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
 }
 sourceSets.main.resources {
     srcDir 'src/generated/resources'

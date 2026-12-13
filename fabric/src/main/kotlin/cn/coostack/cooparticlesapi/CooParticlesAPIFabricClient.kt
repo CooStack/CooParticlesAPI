@@ -88,6 +88,7 @@ object CooParticlesAPIFabricClient : ClientModInitializer {
     }
 
     private fun initEvents() {
+        FabricClientChunkBridge.register()
         ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
             CooParticlesAPIClient.onDisconnect()
         }

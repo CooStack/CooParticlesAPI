@@ -43,6 +43,8 @@ dependencies {
 
 }
 
+sourceSets.test.kotlin.srcDir '../common/src/test/platform'
+
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
 }

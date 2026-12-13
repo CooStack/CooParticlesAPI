@@ -4,6 +4,8 @@ import cn.coostack.cooparticlesapi.blocks.temp.TemporaryBlockManager
 import cn.coostack.cooparticlesapi.commands.APICommand
 import cn.coostack.cooparticlesapi.entities.CooModEntityTypes
 import cn.coostack.cooparticlesapi.entities.structure.StructureModelEntity
+import cn.coostack.cooparticlesapi.listener.FabricPlayerEvents
+import cn.coostack.cooparticlesapi.listener.FabricServerEventBridge
 import cn.coostack.cooparticlesapi.listener.StructureInteractionEvents
 import net.fabricmc.fabric.api.`object`.builder.v1.entity.FabricDefaultAttributeRegistry
 import cn.coostack.cooparticlesapi.event.CooEventBus
@@ -117,6 +119,8 @@ object CooParticlesAPIFabric : ModInitializer {
 
     private fun initEvents() {
         StructureInteractionEvents.register()
+        FabricPlayerEvents.register()
+        FabricWorldEventBridge.register()
         ServerChunkEvents.CHUNK_UNLOAD.register { level, chunk ->
             TemporaryBlockManager.chunkUnloaded(level, chunk.pos)
         }
@@ -141,6 +145,7 @@ object CooParticlesAPIFabric : ModInitializer {
             CooParticlesConstants.logger.info("Server Started Test")
             CooParticlesAPI.loadScannerPackages()
         }
+        FabricServerEventBridge.register()
         ServerLifecycleEvents.SERVER_STOPPED.register {
             CooParticlesAPI.onServerStop()
         }

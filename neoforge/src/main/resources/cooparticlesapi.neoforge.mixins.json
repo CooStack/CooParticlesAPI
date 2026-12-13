@@ -5,7 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "events.entity.EntityMixinNeoForge",
-    "event.entity.player.ItemStackMixinNeoForge"
+    "events.entity.player.ItemStackMixinNeoForge"
   ],
   "client": [
     "CParticleEngineNeoForgeMixin",
