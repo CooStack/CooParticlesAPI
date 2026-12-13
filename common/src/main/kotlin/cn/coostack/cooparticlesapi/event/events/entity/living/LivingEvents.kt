@@ -62,7 +62,15 @@ class LivingEquipmentChangeEvent(
 
 /** living 即将尝试加入 effect，source 为可空施加者。取消不影响强制添加路径。 */
 class MobEffectApplyEvent(living: LivingEntity, val effect: MobEffectInstance, val source: Entity?) :
-    LivingAttemptEvent(living)
+    LivingAttemptEvent(living) {
+    /** 空值使用原版判定，真强制允许，假与旧取消标志等价。 */
+    var result: Boolean? = null
+        get() = if (isCancelled) false else field
+        set(value) {
+            field = value?.takeIf { it }
+            isCancelled = value == false
+        }
+}
 
 /** living 新增了 effect，source 为可空施加者。效果实例为原版引用，只读使用。 */
 class MobEffectAddedEvent(living: LivingEntity, val effect: MobEffectInstance, val source: Entity?) :
@@ -74,7 +82,18 @@ class MobEffectUpdatedEvent(
 ) : LivingActionEvent(living)
 
 /** living 主动按类型移除 effect 前触发，不拦截过期与批量清除。 */
-class MobEffectRemoveEvent(living: LivingEntity, val effect: Holder<MobEffect>) : LivingAttemptEvent(living)
+class MobEffectRemoveEvent @JvmOverloads constructor(
+    living: LivingEntity, val effect: Holder<MobEffect>, val cure: String? = null,
+    val instance: MobEffectInstance? = living.getEffect(effect)
+) : LivingAttemptEvent(living) {
+}
+
+/** [living] 的 [effect] 即将到期；取消会保留实例，后续刻可能再次到期。 */
+class MobEffectExpiredEvent(living: LivingEntity, val effect: MobEffectInstance) : LivingAttemptEvent(living)
+
+/** [living] 已通过适用性检查，[source] 的新 [effect] 尚未与 [previous] 合并。 */
+class MobEffectAddingEvent(living: LivingEntity, val previous: MobEffectInstance?, val effect: MobEffectInstance, val source: Entity?) :
+    LivingActionEvent(living)
 
 /** living 已移除 effect，包含过期和批量清除时的原版移除回调。 */
 class MobEffectRemovedEvent(living: LivingEntity, val effect: MobEffectInstance) : LivingActionEvent(living)

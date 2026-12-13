@@ -48,7 +48,10 @@ class MobFinalizeSpawnEvent @JvmOverloads constructor(
 
 /** mob 尝试转换为 type，keepEquipment 表示是否保留装备。 */
 class LivingConversionPreEvent(val mob: Mob, val type: EntityType<*>, val keepEquipment: Boolean) :
-    LivingAttemptEvent(mob)
+    LivingAttemptEvent(mob) {
+    /** 请求写入原版计时字段，不自动取消转化。递增计时的生物可设为零重新累计。 */
+    var conversionTimer: Int? = null
+}
 
 /** mob 转换成功，outcome 为返回的新生物。 */
 class LivingConversionPostEvent(val mob: Mob, val outcome: Mob) : LivingActionEvent(mob)
@@ -58,6 +61,12 @@ class AnimalInLoveEvent(val animal: Animal, val player: Player?) : LivingAttempt
 
 /** animal 尝试与 partner 繁殖，取消会跳过本次生成方法，不重置双方繁殖状态。 */
 class AnimalBreedEvent(val animal: Animal, val partner: Animal) : LivingAttemptEvent(animal)
+
+/** 原版成功判定后、实际驯服前，取消走失败反馈。 */
+class AnimalTamePreEvent(val animal: Animal, val player: Player) : LivingAttemptEvent(animal)
+
+/** 在繁殖结算前替换幼体；狐狸只接受狐狸幼体。 */
+class BabyEntitySpawnPreEvent(val animal: Animal, val partner: Animal, var child: AgeableMob?) : LivingAttemptEvent(animal)
 
 /** animal 与 partner 进入繁殖结算，child 为可空幼体，尚未保证幼体已加入世界。 */
 class BabyEntitySpawnEvent(val animal: Animal, val partner: Animal, val child: AgeableMob?) :

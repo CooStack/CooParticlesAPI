@@ -74,12 +74,6 @@ abstract class LivingActionsMixin {
         }
     }
 
-    @Inject(method = "addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z", at = @At("HEAD"), cancellable = true)
-    private void beforeEffect(MobEffectInstance effect, Entity source, CallbackInfoReturnable<Boolean> cir) {
-        if (CooEventBus.call(new MobEffectApplyEvent(cooLivingSubject(), effect, source)).isCancelled()) {
-            cir.setReturnValue(false);
-        }
-    }
 
     @Inject(method = "onEffectAdded(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)V", at = @At("TAIL"))
     private void onAdded(MobEffectInstance effect, Entity source, CallbackInfo ci) {
@@ -91,13 +85,6 @@ abstract class LivingActionsMixin {
         CooEventBus.call(new MobEffectUpdatedEvent(cooLivingSubject(), effect, reapply, source));
     }
 
-    @Inject(method = "removeEffect(Lnet/minecraft/core/Holder;)Z", at = @At("HEAD"), cancellable = true)
-    private void beforeRemoval(Holder<MobEffect> effect, CallbackInfoReturnable<Boolean> cir) {
-        LivingEntity living = cooLivingSubject();
-        if (living.hasEffect(effect) && CooEventBus.call(new MobEffectRemoveEvent(living, effect)).isCancelled()) {
-            cir.setReturnValue(false);
-        }
-    }
 
     @Inject(method = "onEffectRemoved(Lnet/minecraft/world/effect/MobEffectInstance;)V", at = @At("TAIL"))
     private void onRemoved(MobEffectInstance effect, CallbackInfo ci) {

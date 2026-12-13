@@ -30,7 +30,17 @@ abstract class MobActionsMixin {
 
     @Inject(method = "convertTo(Lnet/minecraft/world/entity/EntityType;Z)Lnet/minecraft/world/entity/Mob;", at = @At("HEAD"), cancellable = true)
     private void beforeConversion(EntityType<?> type, boolean keepEquipment, CallbackInfoReturnable<Mob> cir) {
-        if (CooEventBus.call(new LivingConversionPreEvent((Mob) (Object) this, type, keepEquipment)).isCancelled()) {
+        Mob mob = (Mob) (Object) this;
+        var event = CooEventBus.call(new LivingConversionPreEvent(mob, type, keepEquipment));
+        Integer ticks = event.getConversionTimer();
+        if (ticks != null) {
+            if (type == EntityType.VILLAGER && mob instanceof VillagerConversionAccessor timer) timer.setCureConversionTime(ticks);
+            else if (type == EntityType.STRAY && mob instanceof SkeletonConversionAccessor timer) timer.setFreezeConversionTime(ticks);
+            else if (type == EntityType.ZOGLIN && mob instanceof HoglinConversionAccessor timer) timer.setHoglinConversionTime(ticks);
+            else if (type == EntityType.ZOMBIFIED_PIGLIN && mob instanceof PiglinConversionAccessor timer) timer.setPiglinConversionTime(ticks);
+            else if ((type == EntityType.DROWNED || type == EntityType.ZOMBIE) && mob instanceof ZombieConversionAccessor timer) timer.setWaterConversionTime(ticks);
+        }
+        if (event.isCancelled()) {
             cir.setReturnValue(null);
         }
     }

@@ -14,8 +14,8 @@ import net.minecraft.client.Minecraft
  */
 class ClientComputeFovEvent(
     client: Minecraft,
-    val camera: Camera,
-    val partialTick: Float,
+    camera: Camera,
+    partialTick: Float,
     val useSetting: Boolean,
     var fov: Double
-) : ClientEvent(client)
+) : ClientViewportEvent(client, camera, partialTick)

@@ -63,7 +63,10 @@ public abstract class CooParticleCameraMixin {
         float forceBlend = GraphMathHelper.lerp(partialTick, lastForcedBlend, targetForcedBlend);
         Vec3 forcedPos = GraphMathHelper.lerp(partialTick, lastForcedPos, targetForcedPos);
 
-        setRotation(lerpYawOffset + yRot, lerpPitchOffset + xRot);
+        // 不重设未偏移的相机，避免覆盖平台写入的横滚角。
+        if (lerpYawOffset != 0F || lerpPitchOffset != 0F) {
+            setRotation(lerpYawOffset + yRot, lerpPitchOffset + xRot);
+        }
 
         Vec3 freePos = position.add(lerpPosOffset);
         if (forceBlend > 0.0001F) {
@@ -89,4 +92,3 @@ public abstract class CooParticleCameraMixin {
         targetForcedBlend = ClientCameraUtil.INSTANCE.getForcedCameraBlend();
     }
 }
-
