@@ -12,7 +12,6 @@ import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent
 object StructureModelAttributes {
     /** 属性创建时登记已注册的实体类型。 */
     @SubscribeEvent
-    @JvmStatic
     fun register(event: EntityAttributeCreationEvent) {
         event.put(CooModEntityTypes.STRUCTURE_MODEL.get(), StructureModelEntity.createAttributes().build())
     }

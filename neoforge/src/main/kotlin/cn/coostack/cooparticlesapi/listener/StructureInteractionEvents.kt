@@ -14,7 +14,6 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent
 object StructureInteractionEvents {
     /** 方块交互取消同时阻止其物品后续使用。 */
     @SubscribeEvent
-    @JvmStatic
     fun block(event: PlayerInteractEvent.RightClickBlock) {
         val result = CooEventBus.call(PlayerUseBlockEvent(event.entity, event.hand, event.hitVec)).result
         if (result != InteractionResult.PASS) {
@@ -25,7 +24,6 @@ object StructureInteractionEvents {
 
     /** 普通实体交互入口。 */
     @SubscribeEvent
-    @JvmStatic
     fun entity(event: PlayerInteractEvent.EntityInteract) {
         val result = CooEventBus.call(PlayerUseEntityEvent(event.entity, event.hand, event.target)).result
         if (result != InteractionResult.PASS) {
@@ -36,7 +34,6 @@ object StructureInteractionEvents {
 
     /** 命中实体局部位置时也须拦截，成功后不会回落到普通实体交互。 */
     @SubscribeEvent
-    @JvmStatic
     fun entityAt(event: PlayerInteractEvent.EntityInteractSpecific) {
         val result = CooEventBus.call(PlayerUseEntityEvent(event.entity, event.hand, event.target)).result
         if (result != InteractionResult.PASS) {

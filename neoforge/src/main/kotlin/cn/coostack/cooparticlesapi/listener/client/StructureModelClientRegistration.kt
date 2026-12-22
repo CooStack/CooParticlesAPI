@@ -13,7 +13,6 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent
 object StructureModelClientRegistration {
     /** 注册公共结构渲染器，使用加载器提供的上下文工厂。 */
     @SubscribeEvent
-    @JvmStatic
     fun register(event: EntityRenderersEvent.RegisterRenderers) {
         event.registerEntityRenderer(CooModEntityTypes.STRUCTURE_MODEL.get(), ::StructureModelRenderer)
     }
